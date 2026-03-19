@@ -1,0 +1,81 @@
+{
+  "database_properties": {
+    "Title": {
+      "type": "title",
+      "description": "文章标题"
+    },
+    "Summary": {
+      "type": "rich_text",
+      "description": "文章概述/摘要"
+    },
+    "URL": {
+      "type": "url",
+      "description": "已发布文章的URL"
+    },
+    "Keywords": {
+      "type": "multi_select",
+      "description": "文章关键词标签",
+      "options": [
+        "SEO",
+        "WordPress",
+        "Hosting",
+        "Tutorial",
+        "Guide",
+        "Review",
+        "Comparison",
+        "Tips"
+      ]
+    },
+    "Published_Date": {
+      "type": "date",
+      "description": "发布日期"
+    },
+    "Word_Count": {
+      "type": "number",
+      "description": "文章字数"
+    },
+    "Internal_Links_Count": {
+      "type": "number",
+      "description": "内链数量"
+    },
+    "External_Links_Count": {
+      "type": "number",
+      "description": "外链数量"
+    },
+    "Article_ID": {
+      "type": "number",
+      "description": "WordPress文章ID"
+    },
+    "Status": {
+      "type": "select",
+      "description": "状态",
+      "options": [
+        {
+          "name": "Published",
+          "color": "green"
+        },
+        {
+          "name": "Draft",
+          "color": "yellow"
+        },
+        {
+          "name": "Archived",
+          "color": "gray"
+        }
+      ]
+    }
+  },
+  "database_settings": {
+    "icon": "📚",
+    "cover": null,
+    "description": "SEO博客文章知识库 - 存储历史文章信息用于内链优化"
+  },
+  "setup_instructions": [
+    "1. 在Notion中创建一个新数据库",
+    "2. 添加以下列（属性）",
+    "3. 复制数据库ID（从数据库URL中获取）",
+    "4. 在Notion中创建Integration并授权访问该数据库",
+    "5. 在n8n中配置Notion凭据",
+    "6. 更新工作流中的数据库ID"
+  ]
+}

@@ -1,0 +1,467 @@
+{
+  "name": "SEO Blog Automation Workflow (Notion) - Manual",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Manual workflow - prompt user to enter SEO keyword\n// Please set the following variables before execution:\n// - seo_keyword: The main SEO keyword (required)\n// - article_prompt: Custom article writing prompt (optional)\n// - writing_style: Writing style preference (optional)\n\nconst inputData = {\n  seo_keyword: $vars.seo_keyword || '请在变量中设置 seo_keyword',\n  article_prompt: $vars.article_prompt || '专业技术风格，详细且实用',\n  writing_style: $vars.writing_style || '专业技术风格，详细且实用'\n};\n\nif (!inputData.seo_keyword || inputData.seo_keyword === '请在变量中设置 seo_keyword') {\n  throw new Error('请先设置 $vars.seo_keyword 变量后才能运行此工作流');\n}\n\nreturn [{ json: inputData }];"
+      },
+      "id": "parse-input",
+      "name": "Parse Input Parameters",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "你是一位SEO内容策略师。你的任务是基于用户提供的关键词，生成具有高搜索潜力的博客话题。"
+            },
+            {
+              "role": "user",
+              "content": "=基于以下SEO关键词，生成3-5个博客话题：\n\n关键词: {{ $json.seo_keyword }}\n\n要求:\n1. 每个话题需包含：标题、核心关键词、2-3个次要关键词\n2. 优先选择信息型搜索意图的话题\n3. 考虑搜索量和竞争程度的平衡\n4. 话题应具有实际写作价值和读者价值\n5. 输出格式为JSON数组，每项包含: title, primary_keyword, secondary_keywords, search_intent, competition_level"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 2000
+        }
+      },
+      "id": "topic-generator",
+      "name": "Topic Generation AI",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI response and select the first topic for now\nconst aiResponse = $input.item().json;\nlet topics = [];\n\ntry {\n  // Try to parse the AI response as JSON\n  const content = aiResponse.message?.content || aiResponse.text || JSON.stringify(aiResponse);\n  topics = JSON.parse(content);\n} catch (e) {\n  // If parsing fails, try to extract JSON from the response\n  const content = aiResponse.message?.content || aiResponse.text || '';\n  const jsonMatch = content.match(/\\[\\s*\\{[\\s\\S]*?\\}\\s*\\]/);\n  if (jsonMatch) {\n    try {\n      topics = JSON.parse(jsonMatch[0]);\n    } catch (e2) {\n      throw new Error('Failed to parse topics: ' + content);\n    }\n  } else {\n    throw new Error('Failed to parse topics from AI response');\n  }\n}\n\n// Select the first topic for article generation\nconst selectedTopic = topics[0];\n\nif (!selectedTopic) {\n  throw new Error('No topics generated');\n}\n\nreturn [{\n  json: {\n    topics: topics,\n    selected_topic: selectedTopic.title || selectedTopic,\n    primary_keyword: selectedTopic.primary_keyword || $('Parse Input Parameters').item.json.seo_keyword,\n    secondary_keywords: selectedTopic.secondary_keywords || []\n  }\n}];"
+      },
+      "id": "parse-topics",
+      "name": "Parse Generated Topics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "你是一位专业的SEO文案撰写师。你擅长撰写结构良好、SEO优化、内容丰富的博客文章。"
+            },
+            {
+              "role": "user",
+              "content": "=请根据以下信息撰写一篇博客文章：\n\n主题: {{ $json.selected_topic }}\n核心关键词: {{ $json.primary_keyword }}\n次要关键词: {{ $json.secondary_keywords.join(', ') }}\n写作风格: {{ $('Parse Input Parameters').item.json.writing_style }}\n\n要求:\n1. 字数2000-3000字\n2. SEO友好结构：\n   - H1标题（文章主标题）\n   - 目录（自动生成）\n   - 引言（150-300字）\n   - H2主章节（4-6个，每个300-500字）\n   - H3子章节（根据需要添加）\n   - 总结\n   - FAQ（3-5个基于话题的常见问题）\n3. 在适当位置插入内链占位符：[INTERNAL_LINK: 相关关键词]\n4. 在适当位置插入外链占位符：[EXTERNAL_LINK: 权威来源]\n5. 使用HTML标签格式化文章结构\n6. 确保内容原创、有价值、符合SEO最佳实践\n\n请直接输出完整HTML格式的文章内容。"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.6,
+          "maxTokens": 4000
+        }
+      },
+      "id": "article-writer",
+      "name": "Article Writing AI",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [880, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract article content from AI response\nconst aiResponse = $input.item().json;\nlet articleContent = '';\n\nif (aiResponse.message?.content) {\n  articleContent = aiResponse.message.content;\n} else if (aiResponse.text) {\n  articleContent = aiResponse.text;\n} else if (aiResponse.choices?.[0]?.message?.content) {\n  articleContent = aiResponse.choices[0].message.content;\n} else {\n  articleContent = JSON.stringify(aiResponse);\n}\n\n// Generate excerpt (first 200 characters)\nconst excerptMatch = articleContent.match(/<p[^>]*>([\\s\\S]{150,300}?)<\\/p>/i);\nconst excerpt = excerptMatch \n  ? excerptMatch[1].replace(/<[^>]+>/g, '').substring(0, 200) + '...'\n  : articleContent.replace(/<[^>]+>/g, '').substring(0, 200) + '...';\n\n// Count words\nconst wordCount = articleContent.replace(/<[^>]+>/g, '').split(/\\s+/).filter(w => w.length > 0).length;\n\nreturn [{\n  json: {\n    article_content: articleContent,\n    excerpt: excerpt,\n    word_count: wordCount,\n    title: $('Parse Generated Topics').item.json.selected_topic,\n    primary_keyword: $('Parse Generated Topics').item.json.primary_keyword,\n    secondary_keywords: $('Parse Generated Topics').item.json.secondary_keywords\n  }\n}];"
+      },
+      "id": "extract-article",
+      "name": "Extract Article Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 0]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "database": "={{ $env.NOTION_DATABASE_ID }}",
+        "filter": {
+          "property": "Keywords",
+          "multi_select": {
+            "contains": "={{ $('Extract Article Content').item.json.primary_keyword }}"
+          }
+        },
+        "options": {
+          "properties": [
+            "Title",
+            "Summary",
+            "URL",
+            "Keywords",
+            "Published_Date",
+            "Article_ID"
+          ],
+          "pageSize": 10
+        }
+      },
+      "id": "search-notion-kb",
+      "name": "Search Notion Knowledge Base",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [1320, 0],
+      "credentials": {
+        "notionApi": "={{ $credentials.notionApi }}"
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Notion search results and find relevant articles\nconst notionResponse = $input.item().json;\n\n// Notion returns results in 'results' array\nconst notionResults = notionResponse.results || [];\n\n// Get current article keywords\nconst primaryKeyword = $('Extract Article Content').item.json.primary_keyword || '';\nconst secondaryKeywords = $('Extract Article Content').item.json.secondary_keywords || [];\nconst allKeywords = [primaryKeyword, ...secondaryKeywords].map(k => k.toLowerCase());\n\n// Transform Notion pages to internal article format\nconst articles = notionResults.map(page => {\n  const props = page.properties || {};\n  return {\n    id: props.Article_ID?.number?.toString() || page.id,\n    title: props.Title?.title?.[0]?.plain_text || '',\n    summary: props.Summary?.rich_text?.[0]?.plain_text || '',\n    url: props.URL?.url || '',\n    keywords: props.Keywords?.multi_select?.map(k => k.name) || [],\n    published_date: props.Published_Date?.date?.start || ''\n  };\n}).filter(article => article.title);\n\n// Score and rank by relevance\nconst scoredArticles = articles.map(article => {\n  const articleKeywords = article.keywords.map(k => k.toLowerCase());\n  const relevanceScore = allKeywords.filter(keyword => \n    articleKeywords.some(ak => ak.includes(keyword) || keyword.includes(ak))\n  ).length;\n  return { ...article, relevanceScore };\n});\n\n// Sort by relevance and take top 5\nconst relevantArticles = scoredArticles\n  .sort((a, b) => b.relevanceScore - a.relevanceScore)\n  .slice(0, 5);\n\nreturn [{\n  json: {\n    knowledge_base_articles: relevantArticles,\n    articles_count: relevantArticles.length,\n    current_keywords: allKeywords,\n    total_in_kb: notionResults.length\n  }\n}];"
+      },
+      "id": "process-search-results",
+      "name": "Process Search Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 0]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "你是一位SEO编辑专家。你擅长优化文章的内链和外链结构，确保链接自然融入内容。"
+            },
+            {
+              "role": "user",
+              "content": "=请优化以下文章的内链和外链：\n\n文章内容:\n{{ $('Extract Article Content').item.json.article_content }}\n\n知识库相关文章（用于内链）:\n{{ JSON.stringify($('Process Search Results').item.json.knowledge_base_articles) }}\n\n高权重外链来源建议:\n- 权威百科：Wikipedia、百度百科\n- 政府教育：.gov、.edu网站\n- 行业媒体：知名行业网站\n- 技术文档：官方文档\n\n任务:\n1. 将[INTERNAL_LINK: xxx]占位符替换为知识库中的实际URL\n2. 将[EXTERNAL_LINK: xxx]占位符替换为真实的高权重外链URL\n3. 确保内链相关性强，每1000字1-3个内链\n4. 确保外链3-5个，优先权威来源\n5. 保持文章可读性和SEO结构\n6. 添加rel=\"noopener noreferrer\"属性到所有外链\n\n输出格式（JSON）:\n{\n  \"content\": \"优化后的完整HTML内容\",\n  \"internal_links_count\": 数字,\n  \"external_links_count\": 数字\n}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 5000
+        }
+      },
+      "id": "content-optimizer",
+      "name": "Content Optimization AI",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [1760, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse optimized content and prepare for WordPress\nconst aiResponse = $input.item().json;\nlet optimizedData = {\n  content: '',\n  internal_links_count: 0,\n  external_links_count: 0\n};\n\ntry {\n  const content = aiResponse.message?.content || aiResponse.text || '';\n  const jsonMatch = content.match(/\\{[\\s\\S]*\\}\\s*\\}/);\n  if (jsonMatch) {\n    optimizedData = JSON.parse(jsonMatch[0]);\n  } else {\n    // If not JSON, use the raw content\n    optimizedData.content = content;\n  }\n} catch (e) {\n  optimizedData.content = aiResponse.message?.content || aiResponse.text || '';\n}\n\nconst articleData = $('Extract Article Content').item.json;\n\nreturn [{\n  json: {\n    title: articleData.title,\n    content: optimizedData.content || articleData.article_content,\n    excerpt: articleData.excerpt,\n    primary_keyword: articleData.primary_keyword,\n    secondary_keywords: articleData.secondary_keywords,\n    internal_links_count: optimizedData.internal_links_count || 0,\n    external_links_count: optimizedData.external_links_count || 0,\n    word_count: articleData.word_count\n  }\n}];"
+      },
+      "id": "prepare-wordpress",
+      "name": "Prepare WordPress Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1980, 0]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.WP_SITE_URL }}/wp-json/wp/v2/posts",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Basic {{ $base64($env.WP_USERNAME + ':' + $env.WP_APP_PASSWORD) }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "title",
+              "value": "={{ $json.title }}"
+            },
+            {
+              "name": "content",
+              "value": "={{ $json.content }}"
+            },
+            {
+              "name": "excerpt",
+              "value": "={{ $json.excerpt }}"
+            },
+            {
+              "name": "status",
+              "value": "={{ $env.WP_PUBLISH_STATUS || 'draft' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "wordpress-publish",
+      "name": "Publish to WordPress",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [2200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse WordPress response and prepare knowledge base entry\nconst wpResponse = $input.item().json;\nconst articleData = $('Prepare WordPress Data').item.json;\n\nreturn [{\n  json: {\n    success: true,\n    new_article: {\n      id: wpResponse.id,\n      link: wpResponse.link,\n      status: wpResponse.status,\n      title: articleData.title,\n      summary: articleData.excerpt,\n      published_date: new Date().toISOString().split('T')[0],\n      word_count: articleData.word_count,\n      internal_links_count: articleData.internal_links_count,\n      external_links_count: articleData.external_links_count,\n      keywords: [articleData.primary_keyword, ...(articleData.secondary_keywords || [])]\n    }\n  }\n}];"
+      },
+      "id": "parse-wp-response",
+      "name": "Parse WP Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2420, 0]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "database": "={{ $env.NOTION_DATABASE_ID }}",
+        "properties": {
+          "Title": {
+            "title": [
+              {
+                "text": "={{ $('Parse WP Response').item.json.new_article.title }}"
+              }
+            ]
+          },
+          "Summary": {
+            "rich_text": [
+              {
+                "text": "={{ $('Parse WP Response').item.json.new_article.summary }}"
+              }
+            ]
+          },
+          "URL": {
+            "url": "={{ $('Parse WP Response').item.json.new_article.link }}"
+          },
+          "Keywords": {
+            "multi_select": "={{ $('Parse WP Response').item.json.new_article.keywords }}"
+          },
+          "Published_Date": {
+            "date": {
+              "start": "={{ $('Parse WP Response').item.json.new_article.published_date }}"
+            }
+          },
+          "Word_Count": {
+            "number": "={{ $('Parse WP Response').item.json.new_article.word_count }}"
+          },
+          "Internal_Links_Count": {
+            "number": "={{ $('Parse WP Response').item.json.new_article.internal_links_count }}"
+          },
+          "External_Links_Count": {
+            "number": "={{ $('Parse WP Response').item.json.new_article.external_links_count }}"
+          },
+          "Article_ID": {
+            "number": "={{ $('Parse WP Response').item.json.new_article.id }}"
+          },
+          "Status": {
+            "select": {
+              "name": "Published"
+            }
+          }
+        }
+      },
+      "id": "create-notion-entry",
+      "name": "Create Notion KB Entry",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [2640, 0],
+      "credentials": {
+        "notionApi": "={{ $credentials.notionApi }}"
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Final response to user\nconst wpResponse = $('Parse WP Response').item.json.new_article;\n\nreturn [{\n  json: {\n    success: true,\n    message: '文章已成功发布到WordPress并保存到Notion知识库',\n    published_url: wpResponse.link,\n    article_id: wpResponse.id,\n    article_title: wpResponse.title,\n    notion_kb_updated: true\n  }\n}];"
+      },
+      "id": "final-response",
+      "name": "Final Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2860, 0]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Input Parameters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Input Parameters": {
+      "main": [
+        [
+          {
+            "node": "Topic Generation AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Topic Generation AI": {
+      "main": [
+        [
+          {
+            "node": "Parse Generated Topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Generated Topics": {
+      "main": [
+        [
+          {
+            "node": "Article Writing AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Article Writing AI": {
+      "main": [
+        [
+          {
+            "node": "Extract Article Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Article Content": {
+      "main": [
+        [
+          {
+            "node": "Search Notion Knowledge Base",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Notion Knowledge Base": {
+      "main": [
+        [
+          {
+            "node": "Process Search Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Search Results": {
+      "main": [
+        [
+          {
+            "node": "Content Optimization AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Content Optimization AI": {
+      "main": [
+        [
+          {
+            "node": "Prepare WordPress Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare WordPress Data": {
+      "main": [
+        [
+          {
+            "node": "Publish to WordPress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish to WordPress": {
+      "main": [
+        [
+          {
+            "node": "Parse WP Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse WP Response": {
+      "main": [
+        [
+          {
+            "node": "Create Notion KB Entry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Notion KB Entry": {
+      "main": [
+        [
+          {
+            "node": "Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "2",
+  "id": "seo-blog-automation-workflow-notion",
+  "tags": [
+    {
+      "name": "SEO"
+    },
+    {
+      "name": "Blog"
+    },
+    {
+      "name": "Automation"
+    },
+    {
+      "name": "WordPress"
+    },
+    {
+      "name": "Notion"
+    }
+  ]
+}

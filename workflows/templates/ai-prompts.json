@@ -1,0 +1,93 @@
+{
+  "prompts": {
+    "topic_generation": {
+      "name": "SEO Topic Generator",
+      "description": "Generate 3-5 blog topics with search potential based on SEO keyword",
+      "system_prompt": "你是一位SEO内容策略师。你的任务是基于用户提供的关键词，生成具有高搜索潜力的博客话题。",
+      "user_prompt_template": "基于以下SEO关键词，生成3-5个博客话题：\n\n关键词: {keyword}\n\n要求:\n1. 每个话题需包含：标题、核心关键词、2-3个次要关键词\n2. 优先选择信息型搜索意图的话题\n3. 考虑搜索量和竞争程度的平衡\n4. 话题应具有实际写作价值和读者价值\n5. 输出格式为JSON数组",
+      "output_format": "json",
+      "model_settings": {
+        "temperature": 0.7,
+        "max_tokens": 2000
+      }
+    },
+
+    "article_writing": {
+      "name": "SEO Article Writer",
+      "description": "Write a 2000-3000 word SEO-optimized blog article",
+      "system_prompt": "你是一位专业的SEO文案撰写师。你擅长撰写结构良好、SEO优化、内容丰富的博客文章。",
+      "user_prompt_template": "请根据以下信息撰写一篇博客文章：\n\n主题: {topic}\n核心关键词: {primary_keyword}\n次要关键词: {secondary_keywords}\n写作风格: {writing_style}\n\n要求:\n1. 字数2000-3000字\n2. SEO友好结构：\n   - H1标题（文章主标题）\n   - 目录（自动生成）\n   - 引言（150-300字）\n   - H2主章节（4-6个，每个300-500字）\n   - H3子章节（根据需要添加）\n   - 总结\n   - FAQ（3-5个基于话题的常见问题）\n3. 在适当位置插入内链占位符：[INTERNAL_LINK: 相关关键词]\n4. 在适当位置插入外链占位符：[EXTERNAL_LINK: 权威来源]\n5. 使用HTML标签格式化文章结构\n6. 确保内容原创、有价值、符合SEO最佳实践",
+      "output_format": "html",
+      "model_settings": {
+        "temperature": 0.6,
+        "max_tokens": 4000
+      }
+    },
+
+    "content_optimization": {
+      "name": "Content Link Optimizer",
+      "description": "Replace link placeholders with actual URLs from knowledge base and authoritative external links",
+      "system_prompt": "你是一位SEO编辑专家。你擅长优化文章的内链和外链结构，确保链接自然融入内容。",
+      "user_prompt_template": "请优化以下文章的内链和外链：\n\n文章内容:\n{article_content}\n\n知识库相关文章（用于内链）:\n{knowledge_base_articles}\n\n高权重外链来源建议:\n- 权威百科：Wikipedia、百度百科\n- 政府教育：.gov、.edu网站\n- 行业媒体：知名行业网站\n- 技术文档：官方文档\n\n任务:\n1. 将[INTERNAL_LINK: xxx]占位符替换为知识库中的实际URL\n2. 将[EXTERNAL_LINK: xxx]占位符替换为真实的高权重外链URL\n3. 确保内链相关性强，每1000字1-3个内链\n4. 确保外链3-5个，优先权威来源\n5. 保持文章可读性和SEO结构\n6. 添加rel=\"noopener noreferrer\"属性到所有外链\n\n输出格式（JSON）:\n{\n  \"content\": \"优化后的完整HTML内容\",\n  \"internal_links_count\": 数字,\n  \"external_links_count\": 数字\n}",
+      "output_format": "json",
+      "model_settings": {
+        "temperature": 0.3,
+        "max_tokens": 5000
+      }
+    },
+
+    "summary_generation": {
+      "name": "Article Summary Generator",
+      "description": "Generate a brief summary/description for an article",
+      "system_prompt": "你是一位内容编辑。你擅长提炼文章的核心要点，生成简洁准确的摘要。",
+      "user_prompt_template": "请为以下文章生成一个150-200字的摘要：\n\n文章标题: {title}\n文章内容: {content}\n\n要求:\n1. 概括文章核心内容\n2. 包含主要关键词\n3. 吸引读者阅读\n4. 用于SEO描述和知识库存档",
+      "output_format": "text",
+      "model_settings": {
+        "temperature": 0.3,
+        "max_tokens": 500
+      }
+    }
+  },
+
+  "link_rules": {
+    "internal_links": {
+      "max_per_1000_words": 3,
+      "min_relevance_score": 0.6,
+      "anchor_text_guidelines": "使用描述性锚文本，包含目标关键词"
+    },
+    "external_links": {
+      "min_authority_score": 0.7,
+      "preferred_domains": [
+        "wikipedia.org",
+        "wikidata.org",
+        "github.com",
+        "stackoverflow.com",
+        "medium.com",
+        "官方文档站点"
+      ],
+      "forbidden_domains": [
+        "spammy-sites.com",
+        "low-quality-directories.com"
+      ],
+      "rel_attributes": "noopener noreferrer"
+    }
+  },
+
+  "article_requirements": {
+    "min_word_count": 2000,
+    "max_word_count": 3000,
+    "ideal_word_count": 2500,
+    "h2_section_count": {
+      "min": 4,
+      "max": 6
+    },
+    "faq_count": {
+      "min": 3,
+      "max": 5
+    },
+    "introduction_length": {
+      "min": 150,
+      "max": 300
+    }
+  }
+}

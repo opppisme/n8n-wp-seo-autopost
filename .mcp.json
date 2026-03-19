@@ -1,0 +1,6 @@
+ {
+    "n8n-mcp": {
+      "command": "node",
+      "args": ["C:/Users/lxwlp/AppData/Local/Programs/CC Switch/n8n-mcp/dist/mcp/index.js"]
+    }
+  }
